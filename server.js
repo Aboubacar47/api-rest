@@ -1,7 +1,8 @@
 // Importer les dépendances nécessaires
 const express = require('express');
 const mongoose = require('mongoose');
-require('dotenv').config({ path: './config/.env' });
+// Charger les variables d'environnement depuis la racine (.env)
+require('dotenv').config();
 
 // Importer le modèle User
 const User = require('./models/User');
@@ -12,9 +13,30 @@ const app = express();
 // Middleware pour parser les corps de requêtes JSON
 app.use(express.json());
 
-// Connexion à la base de données MongoDB
-mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('Connexion à MongoDB réussie'))
+// Route santé minimale
+app.get('/health', (req, res) => {
+  const state = mongoose.connection.readyState; // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
+  res.json({
+    status: state === 1 ? 'ok' : 'down',
+    mongooseState: state
+  });
+});
+
+// Résolution de la chaîne de connexion (supporte deux noms courants)
+const dbUri = process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/api_rest';
+if (!process.env.MONGO_URI && !process.env.MONGODB_URI) {
+  console.warn('Aucune variable MONGO_URI/MONGODB_URI trouvée. Utilisation du fallback local:', dbUri);
+}
+
+// Connexion à la base de données MongoDB et démarrage du serveur après succès
+mongoose.connect(dbUri)
+  .then(() => {
+    console.log('Connexion à MongoDB réussie');
+    const PORT = process.env.PORT || 3000;
+    app.listen(PORT, () => {
+      console.log(`Le serveur fonctionne sur le port ${PORT}`);
+    });
+  })
   .catch(err => console.error('Erreur de connexion à MongoDB :', err));
 
 // Route GET - Retourner tous les utilisateurs de la base de données
@@ -117,8 +139,4 @@ app.delete('/users/:id', async (req, res) => {
   }
 });
 
-// Démarrer le serveur Express
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Le serveur fonctionne sur le port ${PORT}`);
-});
+// Note: server is started after successful MongoDB connection above
